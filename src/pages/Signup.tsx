@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, foot, ghost, Heading, inkLink, Or, primary, Problem } from '../auth/AuthLayout';
 import { CheckEmail } from '../auth/CheckEmail';
-import { googleAccessToken, PopupClosed } from '../auth/google';
+import { googleAccessToken, googleEmail as emailOfToken, PopupClosed } from '../auth/google';
 import { AUTH_ON, signedIn, takeReturn, useAuthConfig, type SignedIn } from '../auth/session';
 import { Segmented } from '../components/Segmented';
 import { ApiError, getApi } from '../lib/api';
@@ -11,7 +11,7 @@ import { isUnderReview, UnderReview } from '../auth/UnderReview';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 type Problems = { name?: string; email?: string; organization?: string; agreed?: string; form?: string };
 // Which field each of the API's refusals belongs to.
-const FIELD: Record<string, keyof Problems> = { bad_email: 'email', name_required: 'name', organization_required: 'organization', terms_required: 'agreed' };
+const FIELD: Record<string, keyof Problems> = { bad_email: 'email', personal_email: 'email', name_required: 'name', organization_required: 'organization', terms_required: 'agreed' };
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -23,8 +23,7 @@ export default function Signup() {
   const [googleEmail, setGoogleEmail] = useState('');
   useEffect(() => {
     if (!googleToken) return;
-    fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${googleToken}` } })
-      .then((r) => (r.ok ? r.json() : null)).then((u) => { if (u?.email) setGoogleEmail(String(u.email)); }).catch(() => { /* the address is only shown, not needed */ });
+    emailOfToken(googleToken).then((e) => { if (e) setGoogleEmail(e); }); // only shown, not needed
   }, [googleToken]);
   const [type, setType] = useState<'Organization' | 'Individual'>('Organization');
   const [name, setName] = useState('');
@@ -46,13 +45,14 @@ export default function Signup() {
     agreed: agreed ? undefined : 'Agree to the Terms and Privacy Policy, and confirm you are not a US person, to continue.',
   });
   const any = (p: Problems) => Object.values(p).some(Boolean);
-  // Set when the API answers that the address is not let in yet: the address, or '' when only Google knows it.
-  const [review, setReview] = useState<string | null>(null);
-  const fail = (e: unknown, tried = '') => {
+  // Set when the API answers that the address is not let in yet: the address ('' when it is not known) and the way tried.
+  const [review, setReview] = useState<{ email: string; via: 'email' | 'google' } | null>(null);
+  const fail = (e: unknown, tried: string, via: 'email' | 'google') => {
     if (e instanceof PopupClosed) return;
-    if (isUnderReview(e)) return setReview(tried);
+    if (isUnderReview(e)) return setReview({ email: tried, via });
     const field = e instanceof ApiError ? FIELD[e.code] : undefined;
-    setProblems({ [field || 'form']: (e as Error).message });
+    // After Google the address was not typed here, so its problem is said under the form.
+    setProblems({ [(field === 'email' && via === 'google' ? undefined : field) || 'form']: (e as Error).message });
   };
   const send = (to: string) => getApi('/v1/auth/email', { ...form(), email: to });
 
@@ -68,7 +68,7 @@ export default function Signup() {
     setProblems(p);
     if (any(p)) return;
     setBusy('email');
-    try { await send(to); setSentTo(to); } catch (err) { fail(err, to); } finally { setBusy(''); }
+    try { await send(to); setSentTo(to); } catch (err) { fail(err, to, 'email'); } finally { setBusy(''); }
   };
   const withGoogle = async () => {
     if (!AUTH_ON) return navigate('/');
@@ -77,21 +77,22 @@ export default function Signup() {
     setProblems(p);
     if (any(p)) return;
     setBusy('google');
+    let accessToken = googleToken;
     try {
-      const accessToken = googleToken || await googleAccessToken(config.data.google.clientId);
+      accessToken ||= await googleAccessToken(config.data.google.clientId);
       signedIn(await getApi<SignedIn>('/v1/auth/google', { ...form(), accessToken }));
       navigate(takeReturn(), { replace: true });
     } catch (err) {
       // Google's yes from the sign-in screen has lapsed: back to the ordinary form, where it can be asked again.
       if (googleToken && err instanceof ApiError && err.code === 'google_refused') { setGoogleToken(''); setProblems({ form: 'That took a while, so Google needs to confirm again. Choose Sign up with Google.' }); }
-      else fail(err, googleEmail);
+      else fail(err, isUnderReview(err) && accessToken ? googleEmail || await emailOfToken(accessToken) : googleEmail, 'google');
     } finally { setBusy(''); }
   };
 
   return (
     <AuthLayout>
       {review !== null ? (
-        <UnderReview email={review} back={() => { setReview(null); setProblems({}); }} />
+        <UnderReview email={review.email} via={review.via} intent="signup" name={name.trim()} organization={isOrg ? organization.trim() : ''} back={() => { setReview(null); setProblems({}); }} />
       ) : sentTo ? (
         <CheckEmail email={sentTo} isNew resend={() => send(sentTo)} back={() => { setSentTo(''); setProblems({}); }} />
       ) : (

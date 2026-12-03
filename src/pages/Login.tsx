@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AuthLayout, Field, foot, ghost, Heading, inkLink, note, Or, primary, Problem } from '../auth/AuthLayout';
 import { CheckEmail } from '../auth/CheckEmail';
-import { googleAccessToken, PopupClosed } from '../auth/google';
+import { googleAccessToken, googleEmail, PopupClosed } from '../auth/google';
 import { AUTH_ON, signedIn, takeReturn, useAuthConfig, type SignedIn } from '../auth/session';
 import { isUnderReview, UnderReview } from '../auth/UnderReview';
 import { ApiError, getApi } from '../lib/api';
@@ -16,16 +16,18 @@ export default function Login() {
   const [problem, setProblem] = useState<{ field?: 'email'; text: string; signup?: boolean } | null>(null);
   const [busy, setBusy] = useState<'' | 'email' | 'google'>('');
   const [sentTo, setSentTo] = useState('');
-  // Set when the API answers that the address is not let in yet: the address, or '' after Google.
-  const [review, setReview] = useState<string | null>(null);
+  // Set when the API answers that the address is not let in yet: the address ('' when it is not known) and the way tried.
+  const [review, setReview] = useState<{ email: string; via: 'email' | 'google' } | null>(null);
 
   const showGoogle = !AUTH_ON || !!config.data?.google;
   const showEmail = !AUTH_ON || !config.data || config.data.email;
   const fail = (e: unknown, tried = '') => {
     if (e instanceof PopupClosed) return;
-    if (isUnderReview(e)) return setReview(tried);
+    if (isUnderReview(e)) return setReview({ email: tried, via: 'email' });
     const noAccount = e instanceof ApiError && e.code === 'no_account';
-    setProblem({ text: (e as Error).message, signup: noAccount, field: noAccount || (e instanceof ApiError && e.code === 'bad_email') ? 'email' : undefined });
+    // A personal address typed here is the field's problem; one that came from Google is said under the buttons.
+    const ofField = noAccount || (e instanceof ApiError && (e.code === 'bad_email' || (e.code === 'personal_email' && !!tried)));
+    setProblem({ text: (e as Error).message, signup: noAccount, field: ofField ? 'email' : undefined });
   };
   const send = (to: string) => getApi('/v1/auth/email', { email: to, intent: 'signin' });
 
@@ -49,6 +51,7 @@ export default function Login() {
     } catch (err) {
       // Google said yes but there is no account yet: go straight on to finish creating one, without asking Google twice.
       if (err instanceof ApiError && err.code === 'no_account' && accessToken) navigate('/signup/', { state: { googleToken: accessToken } });
+      else if (isUnderReview(err)) setReview({ email: await googleEmail(accessToken), via: 'google' });
       else fail(err);
     } finally { setBusy(''); }
   };
@@ -56,7 +59,7 @@ export default function Login() {
   return (
     <AuthLayout>
       {review !== null ? (
-        <UnderReview email={review} back={() => { setReview(null); setProblem(null); }} />
+        <UnderReview email={review.email} via={review.via} intent="signin" back={() => { setReview(null); setProblem(null); }} />
       ) : sentTo ? (
         <CheckEmail email={sentTo} isNew={false} resend={() => send(sentTo)} back={() => { setSentTo(''); setProblem(null); }} />
       ) : (

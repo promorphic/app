@@ -74,3 +74,15 @@ export function Field({ id, label, error, ...input }: { id: string; label: strin
     </div>
   );
 }
+
+// The same, for a few lines of text.
+export function TextArea({ id, label, error, ...input }: { id: string; label: string; error?: string } & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <label htmlFor={id} style={{ fontSize: '14px', fontWeight: 500, color: 'var(--ink)' }}>{label}</label>
+      <textarea id={id} rows={3} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-problem` : undefined} {...input}
+        style={{ boxSizing: 'border-box', minHeight: '88px', resize: 'vertical', background: 'var(--surface-1)', border: `1px solid ${error ? 'var(--ink)' : 'var(--hairline)'}`, borderRadius: '2px', color: 'var(--ink)', fontFamily: SANS, fontSize: '15px', lineHeight: 1.45, padding: '12px 14px' }} />
+      <Problem id={`${id}-problem`}>{error}</Problem>
+    </div>
+  );
+}

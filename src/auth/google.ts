@@ -39,3 +39,9 @@ export async function googleAccessToken(clientId: string): Promise<string> {
     }).requestAccessToken();
   });
 }
+
+// The address a token belongs to, as Google says it, or '' when Google does not answer. Only for
+// showing and prefilling: the API asks Google itself before it trusts a token.
+export const googleEmail = (accessToken: string): Promise<string> =>
+  fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${accessToken}` } })
+    .then((r) => (r.ok ? r.json() : null)).then((u) => (u?.email ? String(u.email) : ''), () => '');

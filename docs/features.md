@@ -25,7 +25,8 @@ What the app at [app.promorphic.xyz](https://app.promorphic.xyz) does today, scr
 - **Sessions** last up to 30 days and are checked with the API every 5 minutes. Signing in or out in one tab does the same in the others.
 - **Look:** a colour photograph of the Financial District at dusk fills the page, with the headline "Hold, trade and manage tokenized assets from one place." above a centred card. The photo is by Zoshua Colah, used under the Unsplash licence.
 - The API emails sign-in links through Resend and checks Google tokens with Google (`backend/api/src/auth.js`).
-- **Not open to everyone yet (27 Nov 2026).** The API lets in only allowlisted addresses, today `promorphic.xyz`. Anyone else who signs in or signs up, by email or Google, sees "Your email is being reviewed" in place of the form: we will be in touch within a week, with a button to the sandbox and a way back to try another email (`src/auth/UnderReview.tsx`). The API emails the founders the attempt. The sign-in screen also links to the sandbox.
+- **Not open to everyone yet (27 Nov 2026).** The API lets in only allowlisted addresses, today `promorphic.xyz`. Anyone else who signs in or signs up, by email or Google, sees "Request access" in place of the form (`src/auth/UnderReview.tsx`): full name, organization and an optional short introduction, filled in from the sign-up form where it has them, with a button to the sandbox and a way back to try another email. Sending it emails the request to the founders and shows "Your email is being reviewed": we will be in touch within a week. The sign-in screen also links to the sandbox.
+- **Work email only (3 Dec 2026).** The API refuses personal addresses such as Gmail, Outlook and Yahoo, by email link and by Google. The refusal is shown under the email field, and there is no request form for them.
 
 ## App screens
 
